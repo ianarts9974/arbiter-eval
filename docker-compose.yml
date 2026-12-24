@@ -1,0 +1,18 @@
+services:
+  arbiter-eval:
+    build: .
+    container_name: arbiter-eval
+    ports:
+      - "8000:8000"
+    volumes:
+      - arbiter_data:/data
+      - ./examples:/app/examples:ro
+    environment:
+      - ARBITER_DB_PATH=/data/arbiter.db
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    restart: unless-stopped
+
+volumes:
+  arbiter_data:

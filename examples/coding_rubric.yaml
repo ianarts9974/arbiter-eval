@@ -1,0 +1,38 @@
+name: coding-quality-rubric
+description: Weighted rubric for evaluating Python, SQL, and algorithm responses.
+pass_threshold: 0.72
+
+# Offline deterministic mock judge (zero API keys required).
+# To use OpenAI / OpenRouter / Groq instead:
+# judge_provider:
+#   type: openai_compat
+#   model: gpt-4o-mini
+#   api_key_env: OPENAI_API_KEY
+#
+# To use a local Ollama model instead:
+# judge_provider:
+#   type: ollama
+#   model: llama3.2
+#   base_url: http://localhost:11434
+judge_provider:
+  type: mock
+  model: mock-pro
+  temperature: 0.0
+
+criteria:
+  - name: correctness
+    description: Code compiles conceptually, uses sound algorithms, and solves the prompt accurately.
+    weight: 0.40
+    scale: [1, 5]
+  - name: edge_cases_and_safety
+    description: Handles invalid/empty inputs, boundary conditions, and avoids insecure patterns.
+    weight: 0.25
+    scale: [1, 5]
+  - name: code_clarity
+    description: Readable naming, clean typing, and clear explanation of usage.
+    weight: 0.20
+    scale: [1, 5]
+  - name: efficiency
+    description: Appropriate time and space complexity without unnecessary work.
+    weight: 0.15
+    scale: [1, 5]

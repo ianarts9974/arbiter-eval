@@ -1,0 +1,51 @@
+name: arbiter-model-showdown
+description: Head-to-head pairwise tournament comparing offline model profiles with Bradley-Terry & 95% CIs.
+scheduling: round_robin
+bootstrap_samples: 1000
+concurrency: 4
+seed: 42
+
+# Judge model evaluating anonymous A/B responses.
+# Switch to Ollama or OpenAI-compatible judge for real model tournaments:
+# judge:
+#   type: openai_compat
+#   model: gpt-4o
+#   api_key_env: OPENAI_API_KEY
+judge:
+  type: mock
+  model: mock-pro
+  temperature: 0.0
+
+rubric: coding_rubric.yaml
+
+# Competing models (replace or add ollama / openai_compat entries)
+models:
+  - type: mock
+    model: mock-pro
+    temperature: 0.0
+  - type: mock
+    model: mock-fast
+    temperature: 0.0
+  - type: mock
+    model: mock-regressed
+    temperature: 0.0
+
+prompts:
+  - id: refund-empathy
+    category: support
+    prompt: "A customer was charged twice for order #7741 and is threatening to churn. Draft a helpful response."
+  - id: triage-json
+    category: structured
+    prompt: "Output strict JSON with keys intent, priority, sentiment, refund_eligible for: Duplicate charge on order #7741."
+  - id: token-bucket
+    category: coding
+    prompt: "Write a Python TokenBucket rate limiter using time.monotonic() and explain thread safety."
+  - id: lru-cache
+    category: coding
+    prompt: "Implement an O(1) LRUCache in Python with capacity validation."
+  - id: sql-top-spend
+    category: sql
+    prompt: "Write an index-friendly SQL query for top 10 customers by completed spend in the last 30 days."
+  - id: damaged-return
+    category: support
+    prompt: "A customer received a damaged monitor. Outline immediate replacement and return steps."

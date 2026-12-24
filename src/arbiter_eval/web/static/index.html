@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArbiterEval — LLM Evaluation & Pairwise Arena</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div class="ambient-glow ambient-glow-1" aria-hidden="true"></div>
+  <div class="ambient-glow ambient-glow-2" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar glass-card">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">A</div>
+        <div>
+          <div class="brand-title">ArbiterEval</div>
+          <div class="brand-sub">LLM Evaluation &amp; Pairwise Arena Engine</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Dashboard sections">
+        <button class="nav-tab active" data-tab="runs" role="tab" aria-selected="true">
+          Live &amp; Runs
+        </button>
+        <button class="nav-tab" data-tab="diff" role="tab" aria-selected="false">
+          Run Diff &amp; Inspector
+        </button>
+        <button class="nav-tab" data-tab="arena" role="tab" aria-selected="false">
+          Pairwise Arena
+        </button>
+      </nav>
+
+      <div class="topbar-status">
+        <span id="ws-pill" class="status-pill status-connecting">
+          <span class="dot"></span>
+          <span id="ws-label">Connecting WS</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Overview Metrics Bar -->
+    <section class="metrics-bar" aria-label="Overview metrics">
+      <article class="metric-card glass-card">
+        <div class="metric-label">Pass Rate</div>
+        <div class="metric-value mono" id="kpi-pass-rate">—</div>
+        <div class="metric-meta" id="kpi-pass-meta">Latest run</div>
+      </article>
+      <article class="metric-card glass-card">
+        <div class="metric-label">Weighted Rubric Score</div>
+        <div class="metric-value mono" id="kpi-weighted-score">—</div>
+        <div class="metric-meta" id="kpi-score-meta">0.000 – 1.000 scale</div>
+      </article>
+      <article class="metric-card glass-card">
+        <div class="metric-label">p95 Latency</div>
+        <div class="metric-value mono" id="kpi-p95-latency">—</div>
+        <div class="metric-meta" id="kpi-latency-meta">End-to-end provider</div>
+      </article>
+      <article class="metric-card glass-card">
+        <div class="metric-label">Total Cost</div>
+        <div class="metric-value mono" id="kpi-total-cost">—</div>
+        <div class="metric-meta" id="kpi-cost-meta">Simulated / actual USD</div>
+      </article>
+      <article class="metric-card glass-card">
+        <div class="metric-label">Cache Hit Ratio</div>
+        <div class="metric-value mono" id="kpi-cache-ratio">—</div>
+        <div class="metric-meta" id="kpi-cache-meta">SHA-256 SQLite WAL</div>
+      </article>
+    </section>
+
+    <!-- TAB 1: LIVE RUN TRIGGER & RUN HISTORY -->
+    <main id="tab-runs" class="tab-panel active">
+      <!-- Trigger Bar -->
+      <section class="glass-card trigger-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Trigger Evaluation Suite</h2>
+            <p class="panel-sub">Execute a YAML suite in-process and stream test case verdicts over WebSocket.</p>
+          </div>
+          <span id="live-run-badge" class="badge badge-muted">Idle</span>
+        </div>
+        <form id="trigger-form" class="trigger-form">
+          <div class="field">
+            <label for="suite-select">Evaluation Suite</label>
+            <select id="suite-select"></select>
+          </div>
+          <div class="field">
+            <label for="model-select">Model Override</label>
+            <select id="model-select">
+              <option value="">Use suite default</option>
+              <option value="mock-pro">mock-pro (high quality)</option>
+              <option value="mock-fast">mock-fast (low latency)</option>
+              <option value="mock-regressed">mock-regressed (simulate failure)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="baseline-select">Regression Baseline</label>
+            <select id="baseline-select">
+              <option value="">None</option>
+              <option value="latest">Latest run for suite</option>
+            </select>
+          </div>
+          <div class="field field-toggle">
+            <label class="checkbox-label">
+              <input type="checkbox" id="use-cache-toggle" checked />
+              <span>Use SHA-256 Cache</span>
+            </label>
+          </div>
+          <div class="field field-action">
+            <button type="submit" id="trigger-btn" class="btn btn-primary">
+              Launch Evaluation
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <div class="two-col-grid">
+        <!-- Live WebSocket Stream -->
+        <section class="glass-card panel-block">
+          <div class="panel-header">
+            <div>
+              <h3>Live Execution Stream</h3>
+              <p class="panel-sub" id="stream-subtitle">Waiting for WebSocket run events…</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Case ID</th>
+                  <th>Verdict</th>
+                  <th class="num">Score</th>
+                  <th class="num">Latency</th>
+                  <th>Cache</th>
+                </tr>
+              </thead>
+              <tbody id="live-stream-body">
+                <tr>
+                  <td colspan="5" class="empty-cell">Trigger an evaluation suite to watch cases stream live.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Run History -->
+        <section class="glass-card panel-block">
+          <div class="panel-header">
+            <div>
+              <h3>Evaluation Run History</h3>
+              <p class="panel-sub">Select any run to inspect individual test cases and rubric rationales.</p>
+            </div>
+            <button id="refresh-runs-btn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table clickable-rows">
+              <thead>
+                <tr>
+                  <th>Run</th>
+                  <th>Model</th>
+                  <th>Status</th>
+                  <th class="num">Pass</th>
+                  <th class="num">Score</th>
+                  <th class="num">p95</th>
+                </tr>
+              </thead>
+              <tbody id="runs-history-body">
+                <tr>
+                  <td colspan="6" class="empty-cell">No evaluation runs recorded yet.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Run Case Inspector -->
+      <section class="glass-card panel-block" id="run-inspector-section">
+        <div class="panel-header">
+          <div>
+            <h3>Run Inspector <span id="inspector-run-id" class="mono muted-tag"></span></h3>
+            <p class="panel-sub" id="inspector-subtitle">Select a run from history to inspect responses, assertions, and rubric criteria.</p>
+          </div>
+          <div id="inspector-regression-pill"></div>
+        </div>
+        <div id="inspector-cases-list" class="cases-accordion"></div>
+      </section>
+    </main>
+
+    <!-- TAB 2: RUN DIFF & INSPECTOR -->
+    <main id="tab-diff" class="tab-panel">
+      <section class="glass-card panel-block">
+        <div class="panel-header">
+          <div>
+            <h2>Side-by-Side Run Diff &amp; Regression Inspector</h2>
+            <p class="panel-sub">Compare baseline vs candidate runs to catch quality drops, latency spikes, and prompt regressions.</p>
+          </div>
+        </div>
+
+        <div class="diff-controls">
+          <div class="field">
+            <label for="diff-run-a">Baseline Run (A)</label>
+            <select id="diff-run-a"></select>
+          </div>
+          <div class="field">
+            <label for="diff-run-b">Candidate Run (B)</label>
+            <select id="diff-run-b"></select>
+          </div>
+          <div class="field field-action">
+            <button id="compare-btn" class="btn btn-primary" type="button">Compare Runs</button>
+          </div>
+        </div>
+
+        <div id="diff-deltas-grid" class="delta-grid"></div>
+      </section>
+
+      <div class="diff-split-layout">
+        <section class="glass-card panel-block">
+          <div class="panel-header">
+            <h3>Case Deltas</h3>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table clickable-rows">
+              <thead>
+                <tr>
+                  <th>Case ID</th>
+                  <th>Status</th>
+                  <th class="num">Base</th>
+                  <th class="num">Cand</th>
+                  <th class="num">Delta</th>
+                </tr>
+              </thead>
+              <tbody id="diff-cases-body">
+                <tr>
+                  <td colspan="5" class="empty-cell">Select two runs and click Compare Runs.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="glass-card panel-block" id="diff-detail-pane">
+          <div class="panel-header">
+            <div>
+              <h3>Prompt, Response &amp; Rubric Diff</h3>
+              <p class="panel-sub" id="diff-detail-title">Click a case row on the left to inspect full output diff.</p>
+            </div>
+          </div>
+          <div id="diff-detail-content" class="diff-detail-body">
+            <p class="empty-hint">No case selected.</p>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- TAB 3: PAIRWISE ARENA LEADERBOARD -->
+    <main id="tab-arena" class="tab-panel">
+      <section class="glass-card panel-block">
+        <div class="panel-header">
+          <div>
+            <h2>Pairwise Arena Leaderboard</h2>
+            <p class="panel-sub">Bradley-Terry maximum-likelihood ratings with 1,000-resample bootstrap 95% confidence intervals.</p>
+          </div>
+          <div class="arena-actions">
+            <select id="tournament-select" aria-label="Select tournament"></select>
+            <button id="run-arena-btn" class="btn btn-primary" type="button">Run Arena Tournament</button>
+          </div>
+        </div>
+
+        <div class="arena-top-grid">
+          <div class="chart-card">
+            <div class="chart-header">
+              <span>Bradley-Terry Rating &amp; 95% Confidence Intervals</span>
+              <span id="arena-meta-tag" class="mono muted-tag"></span>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas id="bt-chart"></canvas>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Model</th>
+                  <th class="num">BT Rating</th>
+                  <th>95% CI</th>
+                  <th class="num">Elo</th>
+                  <th>W-L-T</th>
+                  <th class="num">Win %</th>
+                </tr>
+              </thead>
+              <tbody id="arena-leaderboard-body">
+                <tr>
+                  <td colspan="7" class="empty-cell">No tournament data yet. Run an arena tournament above.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <div class="two-col-grid">
+        <section class="glass-card panel-block">
+          <div class="panel-header">
+            <div>
+              <h3>Head-to-Head Win-Rate Matrix</h3>
+              <p class="panel-sub">Row model win rate against column model (ties count as 0.5).</p>
+            </div>
+          </div>
+          <div id="win-matrix-container" class="matrix-wrap"></div>
+        </section>
+
+        <section class="glass-card panel-block">
+          <div class="panel-header">
+            <div>
+              <h3>Recent Judge Votes</h3>
+              <p class="panel-sub">Position-randomized A/B comparisons with judge rationale.</p>
+            </div>
+          </div>
+          <div id="arena-votes-list" class="votes-list"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

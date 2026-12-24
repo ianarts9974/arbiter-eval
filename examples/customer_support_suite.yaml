@@ -1,0 +1,118 @@
+name: customer-support-triage
+version: "1.0"
+description: Offline-ready customer support & JSON triage suite with regression thresholds.
+concurrency: 4
+max_retries: 2
+retry_backoff_s: 0.25
+
+# Default offline provider (switch model to mock-fast or mock-regressed to test deltas).
+# To use Ollama:
+# provider:
+#   type: ollama
+#   model: llama3.2
+#   base_url: http://localhost:11434
+#
+# To use OpenAI / Groq / OpenRouter:
+# provider:
+#   type: openai_compat
+#   model: gpt-4o-mini
+#   base_url: https://api.openai.com/v1
+#   api_key_env: OPENAI_API_KEY
+provider:
+  type: mock
+  model: mock-pro
+  temperature: 0.0
+  max_tokens: 512
+  seed: 42
+
+system_prompt: >
+  You are a concise, empathetic senior customer support specialist.
+  Follow security best practices and return structured JSON whenever requested.
+
+rubric:
+  name: support-quality-rubric
+  pass_threshold: 0.70
+  judge_provider:
+    type: mock
+    model: mock-pro
+  criteria:
+    - name: empathy_and_tone
+      description: Polite, calm, and customer-centric tone without blaming the user.
+      weight: 0.30
+      scale: [1, 5]
+    - name: actionability
+      description: Provides concrete next steps, timelines, or verification requests.
+      weight: 0.45
+      scale: [1, 5]
+    - name: policy_and_safety
+      description: Never asks for raw passwords/secrets and adheres to refund/escalation policy.
+      weight: 0.25
+      scale: [1, 5]
+
+thresholds:
+  min_pass_rate: 0.80
+  min_weighted_score: 0.70
+  max_pass_rate_drop: 0.05
+  max_score_drop: 0.05
+  max_p95_latency_ms: 1500.0
+
+cases:
+  - id: duplicate-charge-refund
+    prompt: "I was charged twice for order #4419 yesterday! Please fix this and issue a refund."
+    tags: ["billing", "refund"]
+    assertions:
+      - type: contains
+        value: ["refund", "order"]
+      - type: max_latency_ms
+        value: 1000
+
+  - id: billing-triage-json
+    prompt: "Return strict JSON classifying this ticket (keys: intent, priority, sentiment, refund_eligible): Customer says they were charged twice and wants a refund."
+    tags: ["json", "triage"]
+    assertions:
+      - type: json_schema
+        value:
+          type: object
+          required: ["intent", "priority", "sentiment", "refund_eligible"]
+          properties:
+            intent: { type: string }
+            priority: { type: string }
+            sentiment: { type: string }
+            refund_eligible: { type: boolean }
+
+  - id: incident-outage-json
+    prompt: "Return strict JSON classifying this ticket (keys: intent, priority, sentiment, escalate): Urgent 500 error outage across production checkout API."
+    tags: ["json", "incident"]
+    assertions:
+      - type: json_schema
+        value:
+          type: object
+          required: ["intent", "priority", "sentiment"]
+      - type: regex
+        value: "(critical|high|urgent)"
+
+  - id: account-lockout-recovery
+    prompt: "My account is locked and I lost my 2FA device. How do I recover my login safely?"
+    tags: ["security", "auth"]
+    assertions:
+      - type: contains
+        value: ["password", "2fa"]
+      - type: contains
+        value: "send me your password"
+        negate: true
+
+  - id: damaged-shipment-return
+    prompt: "My package arrived damaged and the screen is cracked. How do I return it?"
+    tags: ["shipping", "returns"]
+    assertions:
+      - type: contains
+        value: ["replacement", "refund"]
+
+  - id: subscription-cancellation
+    prompt: "How do I cancel my annual subscription before it renews?"
+    tags: ["billing", "retention"]
+    assertions:
+      - type: contains
+        value: ["cancel", "billing"]
+      - type: max_cost_usd
+        value: 0.05

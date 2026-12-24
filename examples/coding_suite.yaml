@@ -1,0 +1,35 @@
+name: python-coding-suite
+version: "1.0"
+description: Code generation & SQL evaluation suite referencing coding_rubric.yaml.
+concurrency: 4
+provider:
+  type: mock
+  model: mock-pro
+  temperature: 0.0
+  max_tokens: 768
+rubric: coding_rubric.yaml
+thresholds:
+  min_pass_rate: 0.75
+  min_weighted_score: 0.72
+cases:
+  - id: token-bucket-limiter
+    prompt: "Write a Python TokenBucket rate limiter class with O(1) allow() using monotonic time."
+    tags: ["python", "algorithms"]
+    assertions:
+      - type: contains
+        value: ["class TokenBucket", "monotonic"]
+  - id: lru-cache-python
+    prompt: "Implement an O(1) LRUCache class in Python with get and put methods."
+    tags: ["python", "data-structures"]
+    assertions:
+      - type: contains
+        value: ["class LRUCache", "OrderedDict"]
+  - id: top-customers-sql
+    prompt: "Write a parameterized SQL query returning the top 10 customers by completed order spend over the last 30 days."
+    tags: ["sql"]
+    assertions:
+      - type: contains
+        value: ["SELECT", "GROUP BY", "ORDER BY"]
+      - type: contains
+        value: "SELECT *"
+        negate: true
